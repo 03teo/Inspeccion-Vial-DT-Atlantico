@@ -420,6 +420,31 @@
   .user-loc.stale .ul-arrow::before{ border-bottom-color:#7b8494; }
   .user-loc.stale::after{ display:none; }
   @keyframes ulPulse{ from{ transform:scale(1); opacity:.8; } to{ transform:scale(2.3); opacity:0; } }
+
+  /* ---------- importar / deshacer / papelera ---------- */
+  .import-text{ font-size:13.5px; color:var(--text-dim); line-height:1.55; margin:0 0 16px; }
+  .import-sheet{ border:1px solid var(--border); background:var(--bg-soft); border-radius:10px; padding:12px; margin-bottom:10px; display:flex; flex-direction:column; gap:8px; font-size:13px; }
+  .import-sheet label{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; color:var(--text-dim); }
+  .import-sheet select{ min-width:160px; }
+  .import-summary{ margin:12px 0; padding:10px 12px; border-radius:8px; background:rgba(249,181,12,.10); border:1px solid var(--accent-dim); font-size:13.5px; }
+  .import-errors{ margin:8px 0 0; padding-left:18px; font-size:12px; max-height:180px; overflow:auto; color:var(--text-dim); }
+  .import-details{ font-size:12.5px; margin-top:8px; }
+  .import-details summary{ cursor:pointer; color:var(--text-dim); }
+  .import-done-title{ font-size:16px; font-weight:700; margin:0 0 10px; }
+  .import-done-title.ok{ color:var(--sev-baja); }
+  .import-done-title.bad{ color:var(--sev-alta); }
+  .import-result{ list-style:none; padding:0; margin:0 0 8px; font-size:14px; line-height:1.8; }
+  #btnUndo.is-empty{ opacity:.6; }
+  #trashCount{ background:var(--accent); color:var(--accent-ink); border-radius:999px; font-size:11px; font-weight:700; padding:1px 7px; margin-left:2px; }
+  .trash-item{ display:flex; align-items:center; gap:12px; border:1px solid var(--border); background:var(--bg-soft); border-radius:10px; padding:10px; margin-bottom:8px; flex-wrap:wrap; }
+  .trash-thumb{ width:64px; height:48px; object-fit:cover; border-radius:6px; background:var(--bg); flex:none; }
+  .trash-info{ flex:1 1 220px; min-width:0; }
+  .trash-title{ font-weight:600; font-size:13.5px; }
+  .trash-meta{ font-size:12px; color:var(--text-dim); margin-top:2px; }
+  .trash-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+  #toastHost{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:7000; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
+  .toast{ pointer-events:auto; background:#232a36; color:#eaeef3; border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.4); max-width:min(92vw,520px); display:flex; gap:12px; align-items:center; }
+  .toast-action{ background:transparent; border:none; color:var(--accent); font-weight:700; cursor:pointer; font-size:13px; }
 </style>
 </head>
 <body>
@@ -485,6 +510,18 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input type="text" id="searchInput" placeholder="Buscar por vía, PR, tipología…" />
         </div>
+        <button class="btn" id="btnImport" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+          Importar datos
+        </button>
+        <button class="btn" id="btnUndo" type="button" title="Deshacer (Ctrl+Z)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          Deshacer
+        </button>
+        <button class="btn" id="btnTrash" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+          Papelera <span id="trashCount" style="display:none;">0</span>
+        </button>
         <button class="btn" id="btnExportExcel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3v5h5"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9.5 13.5l2.2 3.2 2.8-4.4"/></svg>
           Exportar a Excel
@@ -746,6 +783,52 @@
   </div>
 </div>
 
+<!-- ===================== MODAL: IMPORTAR DATOS ===================== -->
+<div class="modal-overlay" id="importModalOverlay">
+  <div class="modal" style="max-width:660px;">
+    <div class="modal-header">
+      <h2>Importar datos</h2>
+      <button class="btn btn-ghost" id="btnCloseImport" type="button">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="importStepStart">
+        <p class="import-text">Para importar información a InspecVía, puedes descargar la plantilla oficial de Excel para conocer la estructura requerida o seleccionar directamente un archivo Excel que contenga la información que deseas cargar.</p>
+        <div class="photo-actions">
+          <button class="btn" type="button" id="btnDownloadTemplate">⬇ Descargar plantilla Excel</button>
+          <button class="btn btn-accent" type="button" id="btnPickImport">📄 Cargar archivo Excel</button>
+        </div>
+        <input type="file" id="importFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+        <div class="cam-msg" id="importMsg"></div>
+      </div>
+      <div id="importStepReview" style="display:none;"><div id="importReviewBody"></div></div>
+      <div id="importStepDone" style="display:none;"><div id="importDoneBody"></div></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" id="btnCancelImport">Cancelar</button>
+      <button class="btn btn-accent" type="button" id="btnConfirmImport" style="display:none;">Confirmar importación</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: PAPELERA ===================== -->
+<div class="modal-overlay" id="trashModalOverlay">
+  <div class="modal" style="max-width:780px;">
+    <div class="modal-header">
+      <h2>Papelera</h2>
+      <button class="btn btn-ghost" id="btnCloseTrash" type="button">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="import-text">Las fichas eliminadas se conservan aquí con toda su información. Puedes restaurarlas o eliminarlas definitivamente.</p>
+      <div id="trashList"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" id="btnCloseTrash2">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastHost" aria-live="polite"></div>
+
 <!-- ===================== MODAL: CÁMARA ===================== -->
 <div class="modal-overlay cam-overlay" id="camModalOverlay">
   <div class="modal" style="max-width:640px;">
@@ -815,6 +898,7 @@ const ATLANTICO_CENTER = [10.6966, -74.8741];
 /* ========================= ESTADO GLOBAL ========================= */
 const state = {
   fichas: [],
+  papelera: [], // fichas con deleted:true (borrado lógico, recuperables)
   expandedCards: new Set(),
   editingId: null,
   currentFotos: [],
@@ -845,8 +929,11 @@ function initFirebase(){
   if (firebaseReady) {
     db.collection('fichas').onSnapshot({ includeMetadataChanges:true }, snapshot => {
       setConnectionStatus(!snapshot.metadata.fromCache && navigator.onLine);
-      state.fichas = snapshot.docs.map(d => ({ id:d.id, ...d.data() }));
+      const todas = snapshot.docs.map(d => ({ id:d.id, ...d.data() }));
+      state.fichas = todas.filter(f => f.deleted !== true);   // fichas antiguas (sin campo deleted) = activas
+      state.papelera = todas.filter(f => f.deleted === true);
       renderAll();
+      renderTrash();
     }, err => {
       console.error('Error de sincronización con Firestore:', err);
       setConnectionStatus(false);
@@ -868,35 +955,282 @@ function setConnectionStatus(connected){
 }
 
 /* ========================= CRUD ========================= */
-function addFicha(data){
+let localIdSeq = 0;
+function nextLocalId(){ return 'local_' + Date.now() + '_' + (++localIdSeq); }
+
+/* Campos que identifican el contenido de una ficha (para validar que no cambió antes de deshacer). */
+const FICHA_FP_KEYS = ['via','pr','lat','lng','numCalzadas','calzada','carril','tipoDano','tipologia','severidad',
+  'danoLargo','danoAncho','hayReparacion','repLargo','repAncho','comentarios'];
+function fichaFingerprint(f){
+  const o = {};
+  FICHA_FP_KEYS.forEach(k => { o[k] = f?.[k] === undefined ? null : f[k]; });
+  o.nFotos = Array.isArray(f?.fotos) ? f.fotos.length : 0;
+  return JSON.stringify(o);
+}
+const sameVal = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+
+function addFicha(data, opts = {}){
   if (firebaseReady){
     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-    db.collection('fichas').add(data).catch(err => alert('Error al guardar: ' + err.message));
+    return db.collection('fichas').add(data).then(ref => {
+      if (!opts.noHistory) pushHistory({ type:'create', ids:[ref.id], fp:{ [ref.id]: fichaFingerprint(data) }, label:'creación de ficha' });
+      return ref.id;
+    }).catch(err => alert('Error al guardar: ' + err.message));
   } else {
-    data.id = 'local_' + Date.now();
+    data.id = nextLocalId();
     state.fichas.push(data);
+    if (!opts.noHistory) pushHistory({ type:'create', ids:[data.id], fp:{ [data.id]: fichaFingerprint(data) }, label:'creación de ficha' });
     renderAll();
+    return Promise.resolve(data.id);
   }
 }
 
-function updateFicha(id, data){
+function updateFicha(id, data, opts = {}){
+  // Para poder deshacer se guardan solo los campos que realmente cambian (antes / después).
+  const actual = state.fichas.find(f => f.id === id);
+  let entry = null;
+  if (actual && !opts.noHistory){
+    const keys = Object.keys(data).filter(k => !sameVal(actual[k], data[k]));
+    if (keys.length){
+      const before = {}, after = {};
+      keys.forEach(k => {
+        before[k] = actual[k] === undefined ? undefined : JSON.parse(JSON.stringify(actual[k]));
+        after[k] = JSON.parse(JSON.stringify(data[k] === undefined ? null : data[k]));
+      });
+      entry = { type:'update', id, keys, before, after, label:'edición de ficha' };
+    }
+  }
   if (firebaseReady){
-    db.collection('fichas').doc(id).update(data).catch(err => alert('Error al actualizar: ' + err.message));
+    return db.collection('fichas').doc(id).update(data)
+      .then(() => { if (entry) pushHistory(entry); })
+      .catch(err => alert('Error al actualizar: ' + err.message));
   } else {
     const idx = state.fichas.findIndex(f => f.id === id);
     if (idx > -1) state.fichas[idx] = { ...state.fichas[idx], ...data };
+    if (entry) pushHistory(entry);
     renderAll();
+    return Promise.resolve();
   }
 }
 
-function deleteFicha(id){
+/**
+ * Eliminar = enviar a la papelera (borrado lógico: deleted:true). La ficha conserva
+ * TODOS sus datos y deja de aparecer en tarjetas, filtros, mapa y exportación.
+ */
+function deleteFicha(id, opts = {}){
   if (firebaseReady){
-    db.collection('fichas').doc(id).delete().catch(err => alert('Error al eliminar: ' + err.message));
+    return db.collection('fichas').doc(id).update({ deleted:true, deletedAt: firebase.firestore.FieldValue.serverTimestamp() })
+      .then(() => { if (!opts.noHistory) pushHistory({ type:'delete', ids:[id], label:'eliminación de ficha' }); })
+      .catch(err => alert('Error al eliminar: ' + err.message));
   } else {
-    state.fichas = state.fichas.filter(f => f.id !== id);
-    renderAll();
+    const f = state.fichas.find(x => x.id === id);
+    if (f){
+      state.fichas = state.fichas.filter(x => x.id !== id);
+      state.papelera.push({ ...f, deleted:true, deletedAt: Date.now() });
+      if (!opts.noHistory) pushHistory({ type:'delete', ids:[id], label:'eliminación de ficha' });
+    }
+    renderAll(); renderTrash();
+    return Promise.resolve();
   }
 }
+
+/** Envía varias fichas a la papelera (deshacer una creación o importación). */
+async function deleteFichasMany(ids){
+  if (firebaseReady){
+    for (let i = 0; i < ids.length; i += 400){
+      const batch = db.batch();
+      ids.slice(i, i + 400).forEach(id => batch.update(db.collection('fichas').doc(id), { deleted:true, deletedAt: firebase.firestore.FieldValue.serverTimestamp() }));
+      await batch.commit();
+    }
+  } else {
+    ids.forEach(id => {
+      const f = state.fichas.find(x => x.id === id);
+      if (f){ state.fichas = state.fichas.filter(x => x.id !== id); state.papelera.push({ ...f, deleted:true, deletedAt: Date.now() }); }
+    });
+    renderAll(); renderTrash();
+  }
+}
+
+function restoreFicha(id){
+  if (firebaseReady){
+    return db.collection('fichas').doc(id).update({ deleted:false, deletedAt: firebase.firestore.FieldValue.delete() })
+      .catch(err => alert('Error al restaurar: ' + err.message));
+  } else {
+    const f = state.papelera.find(x => x.id === id);
+    if (f){
+      state.papelera = state.papelera.filter(x => x.id !== id);
+      const { deleted, deletedAt, ...resto } = f;
+      state.fichas.push(resto);
+    }
+    renderAll(); renderTrash();
+    return Promise.resolve();
+  }
+}
+
+/** Eliminación DEFINITIVA: solo desde la papelera y con confirmación. */
+function purgeFicha(id){
+  if (firebaseReady){
+    return db.collection('fichas').doc(id).delete().catch(err => alert('Error al eliminar definitivamente: ' + err.message));
+  } else {
+    state.papelera = state.papelera.filter(x => x.id !== id);
+    renderTrash();
+    return Promise.resolve();
+  }
+}
+
+/* ========================= DESHACER (Ctrl/Cmd + Z) ========================= */
+/* Historial propio de ESTA sesión (nunca revierte cambios de otros usuarios): cada
+   entrada se valida contra el estado actual de la base antes de aplicarse. */
+const undoStack = [];
+const UNDO_MAX = 30;
+let undoBusy = false;
+
+function pushHistory(entry){
+  undoStack.push(entry);
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  refreshUndoButton();
+}
+function refreshUndoButton(){
+  const b = document.getElementById('btnUndo');
+  if (!b) return;
+  const last = undoStack[undoStack.length - 1];
+  b.title = last ? `Deshacer: ${last.label} (Ctrl+Z)` : 'No hay acciones para deshacer (Ctrl+Z)';
+  b.classList.toggle('is-empty', !last);
+}
+
+async function undoLast(){
+  if (undoBusy) return;
+  const entry = undoStack.pop();
+  refreshUndoButton();
+  if (!entry){ showToast('No hay acciones para deshacer.'); return; }
+  undoBusy = true;   // deshacer nunca registra nuevas entradas (evita ciclos)
+  try{
+    if (entry.type === 'create'){
+      const seguras = [], conflictos = [];
+      entry.ids.forEach(id => {
+        const f = state.fichas.find(x => x.id === id);
+        if (!f) return;                                           // ya no está activa
+        (fichaFingerprint(f) === entry.fp[id] ? seguras : conflictos).push(id);
+      });
+      if (seguras.length) await deleteFichasMany(seguras);
+      if (conflictos.length) showToast(`${conflictos.length} ficha(s) fueron modificadas por otra persona y no se deshicieron.`);
+      else if (seguras.length) showToast(`Se deshizo la ${entry.label}: ${seguras.length} ficha(s) enviadas a la papelera.`);
+      else showToast('Esa creación ya no estaba activa; no había nada que deshacer.');
+    }
+    else if (entry.type === 'update'){
+      const f = state.fichas.find(x => x.id === entry.id);
+      if (!f){ showToast('La ficha ya no está activa; no se puede deshacer esa edición.'); }
+      else if (entry.keys.some(k => !sameVal(f[k], entry.after[k]))){
+        showToast('Otra persona modificó esta ficha después de tu cambio; no se deshizo para no sobrescribir su trabajo.');
+      } else {
+        if (firebaseReady){
+          const upd = {};
+          entry.keys.forEach(k => { upd[k] = entry.before[k] === undefined ? firebase.firestore.FieldValue.delete() : entry.before[k]; });
+          await db.collection('fichas').doc(entry.id).update(upd);
+        } else {
+          const idx = state.fichas.findIndex(x => x.id === entry.id);
+          const nueva = { ...state.fichas[idx] };
+          entry.keys.forEach(k => { if (entry.before[k] === undefined) delete nueva[k]; else nueva[k] = entry.before[k]; });
+          state.fichas[idx] = nueva;
+          renderAll();
+        }
+        showToast('Se deshizo la edición de la ficha.');
+      }
+    }
+    else if (entry.type === 'delete'){
+      const enPapelera = state.papelera.some(x => x.id === entry.ids[0]);
+      if (enPapelera){ await restoreFicha(entry.ids[0]); showToast('Se restauró la ficha eliminada.'); }
+      else if (state.fichas.some(x => x.id === entry.ids[0])) showToast('Esa ficha ya había sido restaurada.');
+      else showToast('La ficha fue eliminada definitivamente; no se puede recuperar.');
+    }
+  }catch(err){
+    console.error('Error al deshacer:', err);
+    showToast('No se pudo deshacer la acción: ' + err.message);
+  }finally{
+    undoBusy = false;
+    refreshUndoButton();
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'z') return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; // deshacer texto nativo
+  if (document.querySelector('.modal-overlay.show') || document.getElementById('lightbox')?.classList.contains('show')) return;
+  e.preventDefault();
+  undoLast();
+});
+
+/* ---- aviso breve (toast) ---- */
+function showToast(msg, action){
+  const host = document.getElementById('toastHost');
+  if (!host) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.appendChild(document.createTextNode(msg));
+  if (action){
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-action'; b.textContent = action.label;
+    b.addEventListener('click', () => { el.remove(); action.fn(); });
+    el.appendChild(b);
+  }
+  host.appendChild(el);
+  setTimeout(() => el.remove(), action ? 8000 : 5000);
+}
+
+/* ========================= PAPELERA ========================= */
+const trashOverlay = document.getElementById('trashModalOverlay');
+function tsToDate(ts){
+  if (!ts) return null;
+  if (typeof ts.toDate === 'function') return ts.toDate();
+  const d = new Date(ts);
+  return isNaN(d) ? null : d;
+}
+function renderTrash(){
+  const n = state.papelera.length;
+  const badge = document.getElementById('trashCount');
+  if (badge){ badge.textContent = n; badge.style.display = n ? '' : 'none'; }
+  const list = document.getElementById('trashList');
+  if (!list || !trashOverlay.classList.contains('show')) return;
+  if (!n){ list.innerHTML = '<p class="hint" style="padding:18px 4px;">La papelera está vacía.</p>'; return; }
+  const items = [...state.papelera].sort((a, b) => (tsToDate(b.deletedAt)?.getTime() || 0) - (tsToDate(a.deletedAt)?.getTime() || 0));
+  list.innerHTML = items.map(f => {
+    const foto = (f.fotos || [])[0];
+    const d = tsToDate(f.deletedAt);
+    const fecha = d ? d.toLocaleString('es-CO', { dateStyle:'medium', timeStyle:'short' }) : 'fecha no disponible';
+    return `<div class="trash-item" data-id="${escapeHtml(f.id)}">
+      ${foto ? `<img class="trash-thumb" src="${foto}" alt="">` : `<div class="trash-thumb"></div>`}
+      <div class="trash-info">
+        <div class="trash-title">Vía ${escapeHtml(f.via)} · ${escapeHtml(f.pr)} · ${escapeHtml(f.tipologia || f.tipoDano || '')}</div>
+        <div class="trash-meta">${escapeHtml(carrilLabel(f))} · Severidad ${escapeHtml(f.severidad || '—')} · Eliminada: ${escapeHtml(fecha)}</div>
+      </div>
+      <div class="trash-actions">
+        <button class="btn btn-sm btn-accent" type="button" data-trash="restore">Restaurar</button>
+        <button class="btn btn-sm btn-danger" type="button" data-trash="purge">Eliminar definitivamente</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+document.getElementById('btnTrash').addEventListener('click', () => { trashOverlay.classList.add('show'); renderTrash(); });
+function closeTrash(){ trashOverlay.classList.remove('show'); }
+document.getElementById('btnCloseTrash').addEventListener('click', closeTrash);
+document.getElementById('btnCloseTrash2').addEventListener('click', closeTrash);
+document.getElementById('trashList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-trash]');
+  if (!btn) return;
+  const id = btn.closest('.trash-item').dataset.id;
+  if (btn.dataset.trash === 'restore'){
+    await restoreFicha(id);
+    showToast('Ficha restaurada con toda su información.');
+  } else if (btn.dataset.trash === 'purge'){
+    if (confirm('¿Eliminar DEFINITIVAMENTE esta ficha?\n\nEsta acción no se puede deshacer y se perderán sus datos y fotografías.')){
+      await purgeFicha(id);
+      showToast('Ficha eliminada definitivamente.');
+    }
+  }
+});
+document.getElementById('btnUndo').addEventListener('click', undoLast);
+refreshUndoButton();
 
 /* ========================= UTILIDADES ========================= */
 function escapeHtml(str){
@@ -1431,7 +1765,7 @@ document.getElementById('cardsGrid').addEventListener('click', e => {
   if (!btn) return;
   const { action, id } = btn.dataset;
   if (action === 'edit') openFichaModal(id);
-  if (action === 'delete') { if (confirm('¿Eliminar esta ficha técnica? Esta acción no se puede deshacer.')) deleteFicha(id); }
+  if (action === 'delete') { if (confirm('¿Eliminar esta ficha técnica?\n\nSe enviará a la papelera, donde podrás restaurarla.')) deleteFicha(id).then(() => showToast('Ficha enviada a la papelera.', { label:'Deshacer', fn: undoLast })); }
   if (action === 'toggle-mosaic'){
     state.expandedCards.has(id) ? state.expandedCards.delete(id) : state.expandedCards.add(id);
     renderCards();
@@ -2001,11 +2335,433 @@ document.getElementById('btnEditFromView').addEventListener('click', () => {
 
 document.getElementById('btnDeleteFromView').addEventListener('click', () => {
   const id = fichaViewCurrentId;
-  if (confirm('¿Eliminar esta ficha técnica? Esta acción no se puede deshacer.')){
-    deleteFicha(id);
+  if (confirm('¿Eliminar esta ficha técnica?\n\nSe enviará a la papelera, donde podrás restaurarla.')){
+    deleteFicha(id).then(() => showToast('Ficha enviada a la papelera.', { label:'Deshacer', fn: undoLast }));
     closeFichaViewModal();
   }
 });
+
+/* ========================= IMPORTAR DATOS DESDE EXCEL ========================= */
+/* Plantilla oficial "Inspeccion_Vial.xlsx" incrustada tal cual (sin modificar), para poder
+   descargarla directamente desde esta página única. */
+const PLANTILLA_XLSX_B64 = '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';
+
+const importOverlay = document.getElementById('importModalOverlay');
+const importState = { sheets: [], busy: false };
+
+function normTxt(s){
+  return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function cellRaw(cell){
+  let v = cell ? cell.value : null;
+  if (v && typeof v === 'object' && !(v instanceof Date)){
+    if (Array.isArray(v.richText)) v = v.richText.map(t => t.text).join('');
+    else if ('result' in v) v = v.result;
+    else if ('text' in v) v = v.text;
+    else v = null;
+  }
+  return v === undefined ? null : v;
+}
+function cellText(cell){ const v = cellRaw(cell); return v == null ? '' : String(v).trim(); }
+/** → {empty:true} | {value:Number} | {error:true} (acepta coma decimal) */
+function cellNumber(cell){
+  const v = cellRaw(cell);
+  if (v == null || String(v).trim() === '') return { empty: true };
+  if (typeof v === 'number') return isFinite(v) ? { value: v } : { error: true };
+  const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.'));
+  return isNaN(n) ? { error: true } : { value: n };
+}
+
+/* ---- catálogos para reconocer textos del Excel ---- */
+const TIPOLOGIA_LOOKUP = (() => {
+  const m = new Map();
+  Object.entries(TIPOS_DANO).forEach(([tipoDano, lista]) => lista.forEach(t => {
+    const code = (t.match(/\(([A-Z]+)\)\s*$/) || [])[1];
+    const nombre = t.replace(/\s*\([A-Z]+\)\s*$/, '');
+    [normTxt(t), normTxt(nombre), code ? normTxt(code) : null].forEach(k => { if (k) m.set(k, { tipoDano, tipologia: t }); });
+  }));
+  return m;
+})();
+
+function parseSeveridad(raw){
+  const t = normTxt(raw).replace(/\s*\(.\)\s*$/, '');
+  if (t === 'baja' || t === 'b') return 'Baja';
+  if (t === 'media' || t === 'm') return 'Media';
+  if (t === 'alta' || t === 'a') return 'Alta';
+  return null;
+}
+
+/** Interpreta la columna «Carril» (incluye el formato exportado «Calzada derecha - Carril 1»). */
+function parseCarrilTexto(raw){
+  let t = normTxt(raw);
+  if (!t) return { error: 'el Carril está vacío' };
+  let calzada = null;
+  const m = t.match(/calzada\s*(derecha|izquierda)/);
+  if (m){ calzada = m[1] === 'derecha' ? 'Derecha' : 'Izquierda'; t = t.replace(m[0], ''); }
+  t = t.replace(/^[\s\-–—:,]+|[\s\-–—:,]+$/g, '').replace(/^carril\s*/, '').trim();
+  let carril = null;
+  if (/^berma\s*izq/.test(t)) carril = 'Berma izquierda';
+  else if (/^berma\s*der/.test(t)) carril = 'Berma derecha';
+  else if (t === 'derecho') carril = 'Derecho';
+  else if (t === 'izquierdo') carril = 'Izquierdo';
+  else if (/^[123]$/.test(t)) carril = t;
+  else return { error: `Carril no reconocido («${raw}»)` };
+  if (calzada){
+    if (carril === 'Derecho' || carril === 'Izquierdo') return { error: `«${raw}»: en tramos de dos calzadas el carril debe ser 1, 2, 3 o una berma` };
+    return { numCalzadas: '2', calzada, carril };
+  }
+  if (carril === '1') carril = 'Derecho';
+  else if (carril === '2') carril = 'Izquierdo';
+  else if (carril === '3') return { error: `«${raw}»: el carril 3 solo existe en dos calzadas; indica «Calzada derecha - Carril 3»` };
+  return { numCalzadas: '1', calzada: null, carril };
+}
+
+/* ---- validación de la estructura de tres filas de la plantilla ---- */
+function validateTemplateHeaders(ws){
+  const errs = [];
+  const esperado = [
+    ['A1', 'pr', 'PR'], ['B1', 'patologia', 'PATOLOGÍA'], ['J1', 'aclaraciones', 'Aclaraciones'],
+    ['B2', 'carril', 'Carril'], ['C2', 'tipo', 'Tipo'], ['D2', 'sever', 'Sever'],
+    ['E2', 'dano', 'Daño'], ['G2', 'reparacion', 'Reparación'], ['I2', 'foto', 'Foto']
+  ];
+  esperado.forEach(([ref, val, label]) => {
+    const got = normTxt(cellText(ws.getCell(ref)));
+    if (got !== val) errs.push(`La celda ${ref} debe decir «${label}»${got ? ` (se encontró «${cellText(ws.getCell(ref))}»)` : ' (está vacía)'}.`);
+  });
+  [['E3', 'largo'], ['G3', 'largo'], ['F3', 'ancho'], ['H3', 'ancho']].forEach(([ref, pref]) => {
+    const got = normTxt(cellText(ws.getCell(ref)));
+    if (!got.startsWith(pref)) errs.push(`La celda ${ref} debe decir «${pref === 'largo' ? 'Largo (m)' : 'Ancho (m)'}»${got ? ` (se encontró «${cellText(ws.getCell(ref))}»)` : ' (está vacía)'}.`);
+  });
+  const k1 = normTxt(cellText(ws.getCell('K1'))), l1 = normTxt(cellText(ws.getCell('L1')));
+  if (k1 || l1){
+    if (k1 !== 'latitud') errs.push('La celda K1 debe decir «Latitud».');
+    if (l1 !== 'longitud') errs.push('La celda L1 debe decir «Longitud».');
+  }
+  return errs;
+}
+
+/* ---- lectura de las filas de datos (desde la fila 4) ---- */
+function parseSheet(wb, ws){
+  const conCoords = normTxt(cellText(ws.getCell('K1'))) === 'latitud';
+  const imgsPorFila = new Map();
+  try{
+    (ws.getImages ? ws.getImages() : []).forEach(im => {
+      const tl = im.range && im.range.tl; if (!tl) return;
+      const col = tl.nativeCol != null ? tl.nativeCol : Math.floor(tl.col);
+      if (col !== 8) return;                                   // solo imágenes de la columna «Foto»
+      const fila = (tl.nativeRow != null ? tl.nativeRow : Math.floor(tl.row)) + 1;
+      const media = wb.getImage(im.imageId);
+      if (!media || !media.buffer) return;
+      if (!imgsPorFila.has(fila)) imgsPorFila.set(fila, []);
+      imgsPorFila.get(fila).push({ buffer: media.buffer, ext: String(media.extension || 'jpeg').toLowerCase(), x: tl.col, y: tl.row });
+    });
+  }catch(e){ console.warn('No se pudieron leer las imágenes de', ws.name, e); }
+
+  const records = [], errors = [];
+  let filasConDatos = 0;
+  for (let r = 4; r <= ws.rowCount; r++){
+    const celdas = [];
+    for (let c = 1; c <= (conCoords ? 12 : 10); c++) celdas.push(ws.getCell(r, c));
+    const imgs = imgsPorFila.get(r) || [];
+    if (celdas.every((c, i) => i === 8 || cellText(c) === '') && !imgs.length) continue;   // fila vacía
+    filasConDatos++;
+    const err = msg => errors.push(`Hoja «${ws.name}», fila ${r}: ${msg}`);
+    const problemas = [];
+
+    // PR
+    const prTxt = cellText(celdas[0]);
+    const mPr = prTxt.match(/(\d+)\s*\+\s*(\d+)/);
+    if (!mPr) problemas.push(prTxt ? `PR no válido («${prTxt}»; use el formato PR 9+500)` : 'falta el PR');
+    const pr = mPr ? `PR ${mPr[1]}+${mPr[2]}` : '';
+
+    // Carril / calzada
+    const car = parseCarrilTexto(cellText(celdas[1]));
+    if (car.error) problemas.push(car.error);
+
+    // Tipo
+    const tipTxt = cellText(celdas[2]);
+    const tip = TIPOLOGIA_LOOKUP.get(normTxt(tipTxt));
+    if (!tip) problemas.push(tipTxt ? `Tipo/tipología no reconocido («${tipTxt}»)` : 'falta el Tipo');
+
+    // Severidad
+    const sev = parseSeveridad(cellText(celdas[3]));
+    if (!sev) problemas.push(`Severidad no válida («${cellText(celdas[3])}»; use Baja, Media o Alta)`);
+
+    const fisura = !!tip && isFisuraTipo(tip.tipoDano);
+    const dL = cellNumber(celdas[4]), dA = cellNumber(celdas[5]), rL = cellNumber(celdas[6]), rA = cellNumber(celdas[7]);
+    [['Largo del daño', dL], ['Ancho del daño', dA], ['Largo de reparación', rL], ['Ancho de reparación', rA]].forEach(([n, x]) => {
+      if (x.error) problemas.push(`${n} no es un número`);
+      else if (x.value != null && x.value < 0) problemas.push(`${n} no puede ser negativo`);
+    });
+    if (dL.empty) problemas.push('falta el Largo del daño');
+
+    const repVacia = x => x.empty || x.value === 0;
+    const hayReparacion = !(repVacia(rL) && repVacia(rA));
+    if (hayReparacion && rL.empty) problemas.push('hay reparación pero falta su Largo');
+    if (hayReparacion && !fisura && rA.empty) problemas.push('hay reparación pero falta su Ancho');
+
+    // Coordenadas (opcionales)
+    let lat = null, lng = null;
+    if (conCoords){
+      const la = cellNumber(celdas[10]), lo = cellNumber(celdas[11]);
+      if (la.error || lo.error) problemas.push('Latitud/Longitud no son números');
+      else if (la.empty !== lo.empty) problemas.push('faltan coordenadas: indique Latitud y Longitud, o deje ambas vacías');
+      else if (!la.empty){
+        if (!isValidCoord(la.value, lo.value)) problemas.push('coordenadas fuera de rango (latitud -90 a 90, longitud -180 a 180)');
+        else { lat = la.value; lng = lo.value; }
+      }
+    }
+
+    if (problemas.length){ err(problemas.join('; ') + '.'); continue; }
+
+    imgs.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    records.push({
+      fila: r, sheet: ws.name, imgs: imgs.slice(0, 4),
+      data: {
+        pr, lat, lng,
+        numCalzadas: car.numCalzadas, calzada: car.calzada, carril: car.carril,
+        tipoDano: tip.tipoDano, tipologia: tip.tipologia, severidad: sev,
+        danoLargo: dL.value,
+        danoAncho: fisura ? null : (dA.empty ? null : dA.value),
+        hayReparacion,
+        repLargo: hayReparacion ? rL.value : null,
+        repAncho: hayReparacion ? (fisura ? null : rA.value) : null,
+        comentarios: cellText(celdas[9])
+      }
+    });
+    if (imgs.length > 4) errors.push(`Hoja «${ws.name}», fila ${r}: tiene ${imgs.length} fotos; solo se importan las primeras 4 (aviso).`);
+  }
+  return { name: ws.name, records, errors, filasConDatos };
+}
+
+/* ---- interfaz de la ventana ---- */
+function importSetStep(step){
+  ['Start', 'Review', 'Done'].forEach(s => { document.getElementById('importStep' + s).style.display = (s.toLowerCase() === step) ? '' : 'none'; });
+  document.getElementById('btnConfirmImport').style.display = step === 'review' ? '' : 'none';
+  document.getElementById('btnCancelImport').textContent = step === 'done' ? 'Cerrar' : 'Cancelar';
+}
+function openImportModal(){
+  importState.sheets = [];
+  document.getElementById('importMsg').textContent = '';
+  document.getElementById('importMsg').className = 'cam-msg';
+  importSetStep('start');
+  importOverlay.classList.add('show');
+}
+function closeImportModal(){
+  if (importState.busy) return;
+  importOverlay.classList.remove('show');
+}
+function importShowErrors(titulo, lista){
+  const box = document.getElementById('importMsg');
+  box.className = 'cam-msg err';
+  box.innerHTML = `<strong>${escapeHtml(titulo)}</strong><ul class="import-errors">${lista.slice(0, 40).map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>${lista.length > 40 ? `<div>… y ${lista.length - 40} más.</div>` : ''}`;
+}
+
+function downloadTemplate(){
+  const bin = atob(PLANTILLA_XLSX_B64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'Inspeccion_Vial.xlsx';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importReadFile(file){
+  const msg = document.getElementById('importMsg');
+  msg.className = 'cam-msg'; msg.textContent = '';
+  if (typeof ExcelJS === 'undefined'){
+    importShowErrors('No se pudo cargar la librería de Excel.', ['Verifica tu conexión a internet e inténtalo de nuevo.']);
+    return;
+  }
+  if (!/\.xlsx$/i.test(file.name)){
+    importShowErrors('Archivo no admitido.', ['Selecciona un archivo Excel en formato .xlsx.']);
+    return;
+  }
+  msg.textContent = 'Leyendo el archivo…';
+  let wb;
+  try{
+    wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+  }catch(err){
+    importShowErrors('No se pudo leer el archivo.', ['El documento está dañado o no es un .xlsx válido (' + err.message + ').']);
+    return;
+  }
+  const hojas = [], erroresEstructura = [];
+  wb.worksheets.forEach(ws => {
+    const errs = validateTemplateHeaders(ws);
+    if (errs.length) erroresEstructura.push(...errs.map(e => `Hoja «${ws.name}»: ${e}`));
+    else hojas.push(parseSheet(wb, ws));
+  });
+  if (!hojas.length){
+    importShowErrors('El archivo no corresponde a la estructura de la plantilla oficial de InspecVía:', erroresEstructura.length ? erroresEstructura : ['El libro no contiene hojas.']);
+    return;
+  }
+  importState.sheets = hojas;
+  importState.structureWarnings = erroresEstructura.length ? ['Se ignoraron hojas que no siguen la plantilla:', ...erroresEstructura] : [];
+  msg.textContent = '';
+  renderImportReview();
+}
+
+/** Plan de importación según la ruta elegida: descarta duplicados (en el archivo y en la base). */
+function importDupKey(d){
+  return [d.via, parsePR(d.pr).toFixed(4), d.numCalzadas, d.calzada || '', normalizarCarril(d.carril, d.numCalzadas), d.tipologia, d.severidad,
+    d.danoLargo, d.danoAncho ?? '', d.repLargo ?? '', d.repAncho ?? ''].join('|');
+}
+function computeImportPlan(){
+  const existentes = new Set(state.fichas.map(f => importDupKey({ ...f, via: f.via })));
+  const vistos = new Set();
+  const plan = { items: [], duplicados: 0, sinRuta: 0 };
+  importState.sheets.forEach((h, i) => {
+    const via = (document.querySelector(`.imp-route[data-sheet="${i}"]`) || {}).value || '';
+    h.records.forEach(rec => {
+      if (!via){ plan.sinRuta++; return; }
+      const d = { ...rec.data, via };
+      const k = importDupKey(d);
+      if (existentes.has(k) || vistos.has(k)){ plan.duplicados++; return; }
+      vistos.add(k);
+      plan.items.push({ rec, via });
+    });
+  });
+  return plan;
+}
+
+function renderImportReview(){
+  const hojas = importState.sheets;
+  const totalValidos = hojas.reduce((a, h) => a + h.records.length, 0);
+  const totalErr = hojas.reduce((a, h) => a + h.errors.filter(e => !/\(aviso\)/.test(e)).length, 0);
+  const sel = hojas.map((h, i) => {
+    const pre = VIAS.find(v => normTxt(v) === normTxt(h.name)) || '';
+    return `<div class="import-sheet">
+      <div><strong>Hoja «${escapeHtml(h.name)}»</strong> · ${h.records.length} registro(s) válido(s)${h.filasConDatos - h.records.length ? ` · ${h.filasConDatos - h.records.length} con errores` : ''}</div>
+      <label>Ruta a la que pertenecen:
+        <select class="imp-route" data-sheet="${i}">
+          <option value="">Seleccionar ruta…</option>
+          ${VIAS.map(v => `<option value="${v}" ${v === pre ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+      </label>
+    </div>`;
+  }).join('');
+  const avisos = [...(importState.structureWarnings || []), ...hojas.flatMap(h => h.errors)];
+  document.getElementById('importReviewBody').innerHTML = `
+    <p class="import-text">Selecciona la ruta de los registros (la plantilla no incluye una columna de ruta). Revisa el resumen y confirma para guardar.</p>
+    ${sel}
+    <div class="import-summary" id="importSummary"></div>
+    ${avisos.length ? `<details class="import-details" ${totalErr ? 'open' : ''}><summary>${totalErr} fila(s) con errores / avisos (${avisos.length})</summary><ul class="import-errors">${avisos.slice(0, 60).map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>${avisos.length > 60 ? `<div>… y ${avisos.length - 60} más.</div>` : ''}</details>` : ''}`;
+  importSetStep('review');
+  document.querySelectorAll('.imp-route').forEach(s => s.addEventListener('change', updateImportSummary));
+  updateImportSummary();
+}
+function updateImportSummary(){
+  const plan = computeImportPlan();
+  const completo = !plan.sinRuta;
+  const el = document.getElementById('importSummary');
+  el.innerHTML = completo
+    ? `Se van a importar <strong>${plan.items.length}</strong> ficha(s)${plan.duplicados ? ` · <strong>${plan.duplicados}</strong> se omitirán por ya existir o estar repetidas` : ''}.`
+    : 'Selecciona la ruta de cada hoja para ver cuántas fichas se importarán.';
+  document.getElementById('btnConfirmImport').disabled = !completo || !plan.items.length;
+  importState.plan = plan;
+}
+
+async function confirmImport(){
+  if (importState.busy) return;
+  const plan = computeImportPlan();
+  if (!plan.items.length || plan.sinRuta) return;
+  if (firebaseReady && !navigator.onLine){
+    alert('Sin conexión: la importación necesita conexión a Internet para guardarse en Firebase. Inténtalo de nuevo cuando vuelva la red.');
+    return;
+  }
+  if (!confirm(`¿Importar ${plan.items.length} ficha(s) a InspecVía?\n\nLas fichas existentes no se modifican ni se eliminan.`)) return;
+
+  importState.busy = true;
+  const confirmBtn = document.getElementById('btnConfirmImport');
+  confirmBtn.disabled = true;
+  document.getElementById('btnCancelImport').disabled = true;
+  const prog = document.getElementById('importSummary');
+  const errores = [...(importState.sheets.flatMap(h => h.errors))];
+  let omitidos = plan.duplicados + importState.sheets.reduce((a, h) => a + (h.filasConDatos - h.records.length), 0);
+  const listos = [];
+
+  try{
+    // 1) Fotografías: mismo procesamiento de compresión que las fichas manuales (compressImage).
+    for (let i = 0; i < plan.items.length; i++){
+      const { rec, via } = plan.items[i];
+      prog.textContent = `Preparando fichas y fotografías… (${i + 1}/${plan.items.length})`;
+      const fotos = [];
+      for (const im of rec.imgs){
+        try{
+          const f = new File([im.buffer], `foto.${im.ext}`, { type: 'image/' + (im.ext === 'jpg' ? 'jpeg' : im.ext) });
+          fotos.push(await compressImage(f));
+        }catch(e){ errores.push(`Hoja «${rec.sheet}», fila ${rec.fila}: no se pudo procesar una fotografía (se importó la ficha sin ella).`); }
+      }
+      listos.push({ rec, data: { via, ...rec.data, fotos } });
+    }
+
+    // 2) Guardado controlado por lotes: el error de un lote no afecta a los demás.
+    const idsCreados = [], fp = {};
+    if (firebaseReady){
+      const TAM = 10;
+      for (let i = 0; i < listos.length; i += TAM){
+        const lote = listos.slice(i, i + TAM);
+        prog.textContent = `Guardando en Firebase… (${Math.min(i + TAM, listos.length)}/${listos.length})`;
+        const batch = db.batch();
+        const refs = lote.map(it => {
+          const ref = db.collection('fichas').doc();
+          batch.set(ref, { ...it.data, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+          return ref;
+        });
+        try{
+          await Promise.race([batch.commit(), new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo de espera agotado')), 45000))]);
+          refs.forEach((ref, j) => { idsCreados.push(ref.id); fp[ref.id] = fichaFingerprint(lote[j].data); });
+        }catch(err){
+          omitidos += lote.length;
+          lote.forEach(it => errores.push(`Hoja «${it.rec.sheet}», fila ${it.rec.fila}: no se pudo guardar (${err.message}).`));
+        }
+      }
+    } else {
+      listos.forEach(it => {
+        const d = { ...it.data, id: nextLocalId() };
+        state.fichas.push(d);
+        idsCreados.push(d.id); fp[d.id] = fichaFingerprint(d);
+      });
+      renderAll();
+    }
+    if (idsCreados.length) pushHistory({ type: 'create', ids: idsCreados, fp, label: `importación de ${idsCreados.length} ficha(s)` });
+
+    // 3) Resultado
+    const bien = idsCreados.length > 0 && omitidos === 0 && !errores.length;
+    document.getElementById('importDoneBody').innerHTML = `
+      <p class="import-done-title ${idsCreados.length ? 'ok' : 'bad'}">${bien ? 'Importación exitosa' : (idsCreados.length ? 'Importación finalizada con observaciones' : 'No se importó ningún registro')}</p>
+      <ul class="import-result">
+        <li>Fichas importadas: <strong>${idsCreados.length}</strong></li>
+        <li>Registros omitidos: <strong>${omitidos}</strong></li>
+        <li>Errores encontrados: <strong>${errores.filter(e => !/\(aviso\)/.test(e)).length}</strong></li>
+      </ul>
+      ${errores.length ? `<details class="import-details" open><summary>Detalle</summary><ul class="import-errors">${errores.slice(0, 60).map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>${errores.length > 60 ? `<div>… y ${errores.length - 60} más.</div>` : ''}</details>` : ''}
+      <p class="hint">Puedes deshacer toda la importación con «Deshacer» (Ctrl+Z): las fichas pasarían a la papelera.</p>`;
+    importSetStep('done');
+  }catch(err){
+    console.error('Error durante la importación:', err);
+    alert('Ocurrió un error durante la importación: ' + err.message);
+  }finally{
+    importState.busy = false;
+    document.getElementById('btnCancelImport').disabled = false;
+  }
+}
+
+document.getElementById('btnImport').addEventListener('click', openImportModal);
+document.getElementById('btnCloseImport').addEventListener('click', closeImportModal);
+document.getElementById('btnCancelImport').addEventListener('click', closeImportModal);
+document.getElementById('btnDownloadTemplate').addEventListener('click', downloadTemplate);
+document.getElementById('btnPickImport').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) await importReadFile(file);
+});
+document.getElementById('btnConfirmImport').addEventListener('click', confirmImport);
 
 /* ========================= EXPORTAR A EXCEL ========================= */
 /**
@@ -2063,6 +2819,34 @@ function loadImageForExcel(dataUrl){
   });
 }
 
+/** Agrupa las fichas por ruta → [{via, sheetName, fichas}] con nombres de hoja válidos y únicos. */
+function agruparFichasPorRuta(list){
+  const porVia = new Map();
+  list.forEach((f, idx) => {
+    const via = f.via || 'Sin ruta';
+    if (!porVia.has(via)) porVia.set(via, []);
+    porVia.get(via).push({ f, idx });
+  });
+  const orden = [...porVia.keys()].sort((a, b) => {
+    const ia = VIAS.indexOf(a), ib = VIAS.indexOf(b);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b);
+  });
+  const usados = new Set();
+  return orden.map(via => {
+    let base = String(via).replace(/[\\\/\?\*\[\]:]/g, '-').replace(/^'+|'+$/g, '').trim().slice(0, 31) || 'Sin ruta';
+    let nombre = base, n = 2;
+    while (usados.has(nombre.toLowerCase())){
+      const suf = ` (${n++})`;
+      nombre = base.slice(0, 31 - suf.length) + suf;
+    }
+    usados.add(nombre.toLowerCase());
+    const fichas = porVia.get(via)
+      .sort((a, b) => (parsePR(a.f.pr) - parsePR(b.f.pr)) || (a.idx - b.idx))   // orden por PR (estable)
+      .map(x => x.f);
+    return { via, sheetName: nombre, fichas };
+  });
+}
+
 async function exportToExcel(){
   if (typeof ExcelJS === 'undefined'){
     alert('No se pudo cargar la librería de exportación a Excel. Verifica tu conexión a internet e inténtalo de nuevo.');
@@ -2091,7 +2875,13 @@ async function exportToExcel(){
     workbook.creator = 'InspecVía';
     workbook.created = new Date();
 
-    const sheet = workbook.addWorksheet('Inspección Vial', {
+    // Una hoja independiente por cada ruta incluida en la consulta (orden del catálogo de vías,
+    // fichas ordenadas por PR). Nombre de hoja = nombre de la ruta (válido y sin duplicados).
+    const grupos = agruparFichasPorRuta(list);
+    let procesadas = 0;
+    for (const grupo of grupos){
+    const fichasHoja = grupo.fichas;
+    const sheet = workbook.addWorksheet(grupo.sheetName, {
       views: [{ state: 'frozen', ySplit: 3 }]
     });
 
@@ -2144,8 +2934,8 @@ async function exportToExcel(){
     const EMU_PX = 9525;
     const FIRST_DATA_ROW = 4;
 
-    for (let i = 0; i < list.length; i++){
-      const f = list[i];
+    for (let i = 0; i < fichasHoja.length; i++){
+      const f = fichasHoja[i];
       const rowNumber = i + FIRST_DATA_ROW;
       const row = sheet.getRow(rowNumber);
       const hayRep = inferHayReparacion(f);
@@ -2208,8 +2998,10 @@ async function exportToExcel(){
         : (fotos.length <= 2 ? MARGIN * 2 + BOX_H : MARGIN * 2 + BOX_H * 2 + GAP);
       row.height = Math.round(alturaPx * 0.75) + (huboError ? 14 : 0);
 
-      statusLabel.textContent = `Procesando fotografías… (${i + 1}/${list.length})`;
+      procesadas++;
+      statusLabel.textContent = `Procesando fotografías… (${procesadas}/${list.length})`;
     }
+    } // fin de la hoja de la ruta
 
     statusLabel.textContent = 'Generando archivo Excel…';
     const buffer = await workbook.xlsx.writeBuffer();
