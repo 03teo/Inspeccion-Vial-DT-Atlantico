@@ -2416,6 +2416,22 @@ function parseCarrilTexto(raw){
   return { numCalzadas: '1', calzada: null, carril };
 }
 
+/**
+ * PR admitidos: «PR 9+500» / «9+500», un solo número («98» → «PR 98») o texto libre
+ * («PEAJE»; se guarda en mayúsculas y sin espacios repetidos para poder agruparlo).
+ */
+function normalizarPrImport(raw){
+  const t = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  let m = t.match(/(\d+)\s*\+\s*(\d+)/);
+  if (m) return `PR ${m[1]}+${m[2]}`;
+  m = t.match(/^(?:PR\s*)?(\d+(?:[.,]\d+)?)$/i);
+  if (m) return `PR ${m[1].replace(',', '.')}`;
+  return t.toUpperCase().slice(0, 40);
+}
+const prClave = pr => String(pr || '').toUpperCase().replace(/\s+/g, '');
+const prEsNumerico = pr => /^PR\d/.test(prClave(pr));
+
 /* ---- validación de la estructura de tres filas de la plantilla ---- */
 function validateTemplateHeaders(ws){
   const errs = [];
@@ -2470,9 +2486,8 @@ function parseSheet(wb, ws){
 
     // PR
     const prTxt = cellText(celdas[0]);
-    const mPr = prTxt.match(/(\d+)\s*\+\s*(\d+)/);
-    if (!mPr) problemas.push(prTxt ? `PR no válido («${prTxt}»; use el formato PR 9+500)` : 'falta el PR');
-    const pr = mPr ? `PR ${mPr[1]}+${mPr[2]}` : '';
+    const pr = normalizarPrImport(prTxt);
+    if (!pr) problemas.push('falta el PR');
 
     // Carril / calzada
     const car = parseCarrilTexto(cellText(celdas[1]));
@@ -2607,7 +2622,7 @@ async function importReadFile(file){
 
 /** Plan de importación según la ruta elegida: descarta duplicados (en el archivo y en la base). */
 function importDupKey(d){
-  return [d.via, parsePR(d.pr).toFixed(4), d.numCalzadas, d.calzada || '', normalizarCarril(d.carril, d.numCalzadas), d.tipologia, d.severidad,
+  return [d.via, prClave(d.pr), d.numCalzadas, d.calzada || '', normalizarCarril(d.carril, d.numCalzadas), d.tipologia, d.severidad,
     d.danoLargo, d.danoAncho ?? '', d.repLargo ?? '', d.repAncho ?? ''].join('|');
 }
 function computeImportPlan(){
@@ -2622,8 +2637,36 @@ function computeImportPlan(){
       const k = importDupKey(d);
       if (existentes.has(k) || vistos.has(k)){ plan.duplicados++; return; }
       vistos.add(k);
-      plan.items.push({ rec, via });
+      plan.items.push({ rec, via, coords: null });
     });
+  });
+  // Agrupar por PR (ruta + PR): numéricos de menor a mayor, luego los de texto; dentro del grupo, orden del archivo.
+  const orden = plan.items.map((it, i) => ({ it, i }));
+  orden.sort((a, b) =>
+    a.it.via.localeCompare(b.it.via) ||
+    (prEsNumerico(b.it.rec.data.pr) - prEsNumerico(a.it.rec.data.pr)) ||
+    (prEsNumerico(a.it.rec.data.pr) ? parsePR(a.it.rec.data.pr) - parsePR(b.it.rec.data.pr) : prClave(a.it.rec.data.pr).localeCompare(prClave(b.it.rec.data.pr))) ||
+    a.i - b.i);
+  plan.items = orden.map(o => o.it);
+  const grupos = new Map();
+  plan.items.forEach(it => {
+    const k = it.via + '__' + prClave(it.rec.data.pr);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(it);
+  });
+  plan.grupos = grupos.size;
+  plan.heredan = 0; plan.coordsConflicto = [];
+  grupos.forEach(miembros => {
+    // Las fichas de un mismo PR comparten coordenadas (como el registro de varios daños): si el grupo
+    // trae un único par de coordenadas, las fichas sin coordenadas lo heredan.
+    const pares = new Map();
+    miembros.forEach(it => { const d = it.rec.data; if (d.lat != null) pares.set(d.lat + ',' + d.lng, { lat: d.lat, lng: d.lng }); });
+    if (pares.size === 1){
+      const par = [...pares.values()][0];
+      miembros.forEach(it => { if (it.rec.data.lat == null){ it.coords = par; plan.heredan++; } });
+    } else if (pares.size > 1){
+      plan.coordsConflicto.push(`${miembros[0].via} · ${miembros[0].rec.data.pr}`);
+    }
   });
   return plan;
 }
@@ -2659,7 +2702,7 @@ function updateImportSummary(){
   const completo = !plan.sinRuta;
   const el = document.getElementById('importSummary');
   el.innerHTML = completo
-    ? `Se van a importar <strong>${plan.items.length}</strong> ficha(s)${plan.duplicados ? ` · <strong>${plan.duplicados}</strong> se omitirán por ya existir o estar repetidas` : ''}.`
+    ? `Se van a importar <strong>${plan.items.length}</strong> ficha(s) agrupadas en <strong>${plan.grupos}</strong> PR${plan.heredan ? ` (${plan.heredan} heredan las coordenadas de su PR)` : ''}${plan.coordsConflicto.length ? ` · ⚠ coordenadas distintas dentro del mismo PR en: ${plan.coordsConflicto.map(escapeHtml).join(', ')} (se respetan tal como vienen)` : ''}${plan.duplicados ? ` · <strong>${plan.duplicados}</strong> se omitirán por ya existir o estar repetidas` : ''}.`
     : 'Selecciona la ruta de cada hoja para ver cuántas fichas se importarán.';
   document.getElementById('btnConfirmImport').disabled = !completo || !plan.items.length;
   importState.plan = plan;
@@ -2696,7 +2739,7 @@ async function confirmImport(){
           fotos.push(await compressImage(f));
         }catch(e){ errores.push(`Hoja «${rec.sheet}», fila ${rec.fila}: no se pudo procesar una fotografía (se importó la ficha sin ella).`); }
       }
-      listos.push({ rec, data: { via, ...rec.data, fotos } });
+      listos.push({ rec, data: { via, ...rec.data, ...(plan.items[i].coords || {}), fotos } });
     }
 
     // 2) Guardado controlado por lotes: el error de un lote no afecta a los demás.
